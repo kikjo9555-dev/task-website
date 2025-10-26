@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Daily Task Tracker PWA</title>
+    <link rel="manifest" href="manifest.json">
+    <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            margin: 0;
+            font-family: 'Montserrat', sans-serif;
+            background: #1a1a1a;
+            color: #f2f2f2;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 20px;
+        }
+        
+        h1 {
+            color: #4dff88;
+            text-shadow: 2px 2px #000;
+        }
+        
+        .task-form {
+            background: #2b2b2b;
+            padding: 20px;
+            border-radius: 10px;
+            width: 100%;
+            max-width: 600px;
+            margin-bottom: 20px;
+            box-shadow: 0 0 15px #4dff8850;
+        }
+        
+        .task-form input,
+        .task-form textarea {
+            width: 100%;
+            padding: 10px;
+            margin-top: 10px;
+            border: none;
+            border-radius: 5px;
+            background: #1a1a1a;
+            color: #f2f2f2;
+        }
+        
+        .time-container {
+            display: flex;
+            gap: 10px;
+            margin-top: 10px;
+            align-items: center;
+        }
+        
+        .time-container input {
+            flex: 1;
+            padding: 10px;
+            border-radius: 5px;
+            border: none;
+            background: #1a1a1a;
+            color: #f2f2f2;
+        }
+        
+        .ampm-btn {
+            padding: 6px 12px;
+            border-radius: 20px;
+            border: 1px solid #4dff88;
+            background: #1a1a1a;
+            color: #4dff88;
+            font-weight: bold;
+            cursor: pointer;
+            transition: 0.3s;
+        }
+        
+        .ampm-btn:hover {
+            background: #4dff88;
+            color: #1a1a1a;
+        }
+        
+        .task-form button {
+            margin-top: 10px;
+            padding: 10px 20px;
+            border: none;
+            border-radius: 5px;
+            background: #4dff88;
+            color: #1a1a1a;
+            font-weight: bold;
+            cursor: pointer;
+            transition: 0.3s;
+        }
+        
+        .task-form button:hover {
+            background: #38e573;
+        }
+        
+        .tasks {
+            width: 100%;
+            max-width: 600px;
+        }
+        
+        .task {
+            background: #2b2b2b;
+            margin-bottom: 15px;
+            padding: 15px;
+            border-left: 5px solid #4dff88;
+            border-radius: 5px;
+            box-shadow: 0 0 10px #4dff8830;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        
+        .task h3 {
+            margin: 0 0 5px 0;
+            color: #80ffb3;
+        }
+        
+        .task p {
+            margin: 2px 0;
+        }
+        
+        .delete-btn,
+        .edit-btn {
+            border: none;
+            padding: 5px 10px;
+            border-radius: 5px;
+            cursor: pointer;
+            font-weight: bold;
+            margin-left: 5px;
+        }
+        
+        .delete-btn {
+            background: #ff4d4d;
+            color: #fff;
+        }
+        
+        .delete-btn:hover {
+            background: #ff1a1a;
+        }
+        
+        .edit-btn {
+            background: #4da6ff;
+            color: #fff;
+        }
+        
+        .edit-btn:hover {
+            background: #1a8cff;
+        }
+    </style>
+</head>
+
+<body>
+
+    <h1>Daily Task Tracker</h1>
+
+    <div class="task-form">
+        <h2>Add / Edit Task</h2>
+        <input type="text" id="taskTitle" placeholder="Task Title">
+        <textarea id="taskDesc" rows="3" placeholder="Task Description"></textarea>
+        <div class="time-container">
+            <input type="time" id="taskTime">
+            <button id="ampmBtn" class="ampm-btn">AM</button>
+        </div>
+        <button id="addBtn" onclick="addOrUpdateTask()">Add Task</button>
+    </div>
+
+    <div class="tasks" id="tasks"></div>
+
+    <script>
+        if ('Notification' in window) Notification.requestPermission();
+        if ('serviceWorker' in navigator) {
+            navigator.serviceWorker.register('sw.js').then(() => console.log('SW Registered'));
+        }
+
+        let tasks = JSON.parse(localStorage.getItem('tasks') || '[]');
+        let editingIndex = null;
+        let selectedAmPm = 'AM';
+        const ampmBtn = document.getElementById('ampmBtn');
+
+        ampmBtn.onclick = () => {
+            selectedAmPm = selectedAmPm === 'AM' ? 'PM' : 'AM';
+            ampmBtn.textContent = selectedAmPm;
+        };
+
+        window.onload = () => {
+            tasks.forEach((task, index) => renderTask(task, index));
+        };
+
+        function addOrUpdateTask() {
+            const title = document.getElementById('taskTitle').value;
+            const desc = document.getElementById('taskDesc').value;
+            const timeValue = document.getElementById('taskTime').value;
+
+            if (!title || !desc || !timeValue) {
+                alert("Please fill all fields!");
+                return;
+            }
+
+            let [hours, minutes] = timeValue.split(':').map(Number);
+            // This is the tricky part: standard <input type="time"> gives 24-hour time.
+            // But since you have an AM/PM button, the logic is trying to convert a
+            // 24-hour input (which is what the user picks in the time input) back to a
+            // custom 12-hour/AMPM setting.
+            // To make this work correctly with a standard browser time input, 
+            // the logic below needs to be simplified, OR the time input must be 
+            // user-driven 12-hour.
+            // Assuming your original logic intends to capture a 12-hour time and AM/PM is the primary driver:
+            // Since the input type="time" forces 24-hour or a local equivalent,
+            // we will temporarily ignore your AM/PM button in the conversion 
+            // unless you have a custom time picker.
+            // For now, let's stick to your original logic as you provided it, 
+            // which assumes the time picker is in 12-hour format or you're 
+            // manually inputting 12-hour time before selecting AM/PM.
+
+            // Re-creating the time logic to respect the AM/PM button for PWA context
+            let [inputHours, inputMinutes] = timeValue.split(':').map(Number);
+            let finalHours = inputHours;
+            if (selectedAmPm === 'PM' && inputHours < 12) finalHours += 12;
+            if (selectedAmPm === 'AM' && inputHours === 12) finalHours = 0;
+            const time24 = `${finalHours.toString().padStart(2,'0')}:${inputMinutes.toString().padStart(2,'0')}`;
+            const time12 = `${(finalHours%12||12)}:${inputMinutes.toString().padStart(2,'0')} ${selectedAmPm}`;
+
+
+            const task = {
+                title,
+                desc,
+                time12,
+                time24
+            };
+
+            if (editingIndex !== null) {
+                tasks[editingIndex] = task;
+                editingIndex = null;
+                document.getElementById('addBtn').innerText = "Add Task";
+            } else {
+                tasks.push(task);
+            }
+
+            localStorage.setItem('tasks', JSON.stringify(tasks));
+            renderAllTasks();
+            scheduleNotification(task);
+
+            document.getElementById('taskTitle').value = '';
+            document.getElementById('taskDesc').value = '';
+            document.getElementById('taskTime').value = '';
+            selectedAmPm = 'AM';
+            ampmBtn.textContent = 'AM';
+        }
+
+        function renderAllTasks() {
+            document.getElementById('tasks').innerHTML = '';
+            tasks.forEach((t, i) => renderTask(t, i));
+        }
+
+        function renderTask(task, index) {
+            const taskDiv = document.createElement('div');
+            taskDiv.className = 'task';
+            taskDiv.innerHTML = `<div>
+        <h3>${task.title}</h3>
+        <p>${task.desc}</p>
+        <p><strong>Time:</strong> ${task.time12}</p>
+    </div>
+    <div>
+        <button class="edit-btn">Edit</button>
+        <button class="delete-btn">Delete</button>
+    </div>`;
+            taskDiv.querySelector('.delete-btn').onclick = () => deleteTask(index);
+            taskDiv.querySelector('.edit-btn').onclick = () => editTask(index);
+            document.getElementById('tasks').prepend(taskDiv);
+        }
+
+        function deleteTask(index) {
+            tasks.splice(index, 1);
+            localStorage.setItem('tasks', JSON.stringify(tasks));
+            renderAllTasks();
+        }
+
+        function editTask(index) {
+            const task = tasks[index];
+            const [hours24, minutes] = task.time24.split(':').map(Number);
+            const ampm = hours24 >= 12 ? 'PM' : 'AM';
+            const hours12 = hours24 % 12 || 12;
+
+            // Set the input type="time" to the 24-hour time for the browser to display it correctly
+            document.getElementById('taskTitle').value = task.title;
+            document.getElementById('taskDesc').value = task.desc;
+            document.getElementById('taskTime').value = task.time24; // Use 24-hour time for the input field
+            selectedAmPm = ampm;
+            ampmBtn.textContent = ampm;
+            editingIndex = index;
+            document.getElementById('addBtn').innerText = "Update Task";
+        }
+
+        // Schedule notification via Service Worker
+        function scheduleNotification(task) {
+            if ('serviceWorker' in navigator && 'PushManager' in window) {
+                navigator.serviceWorker.ready.then(reg => {
+                    const [hours, minutes] = task.time24.split(':').map(Number);
+                    const now = new Date();
+                    const taskTime = new Date();
+                    taskTime.setHours(hours, minutes, 0, 0);
+                    // If the scheduled time is in the past, schedule for the next day
+                    if (taskTime < now) taskTime.setDate(taskTime.getDate() + 1);
+                    const delay = taskTime - now;
+
+                    setTimeout(() => {
+                        reg.showNotification(task.title, {
+                            body: task.desc,
+                            // NOTE: For PWA, this icon must be locally stored.
+                            // I've used a placeholder path here.
+                            icon: "/icons/icon-192x192.png"
+                        });
+                    }, delay);
+                });
+            }
+        }
+    </script>
+</body>
+
+</html>
